@@ -25,10 +25,12 @@ flowchart LR
         LINK(["Assign doctor to course"])
         MYC(["View assigned courses"])
         ADDM(["Add course material"])
+        POSTA(["Post course announcement"])
         APPR(["Approve enrolment request"])
         BROWSE(["Browse available courses"])
         ENROL(["Request enrolment"])
         ACCESS(["Access course material<br/>(approved enrolment only)"])
+        VIEWA(["View course announcements<br/>(approved enrolment only)"])
     end
 
     STUDENT --- REG
@@ -45,11 +47,13 @@ flowchart LR
 
     DOCTOR --- MYC
     DOCTOR --- ADDM
+    DOCTOR --- POSTA
     DOCTOR --- APPR
 
     STUDENT --- BROWSE
     STUDENT --- ENROL
     STUDENT --- ACCESS
+    STUDENT --- VIEWA
 ```
 
 ---
@@ -138,6 +142,7 @@ erDiagram
     USER ||--o{ ENROLLMENT : requests
     COURSE ||--o{ ENROLLMENT : receives
     COURSE ||--o{ MATERIAL : contains
+    COURSE ||--o{ COURSE_ANNOUNCEMENT : publishes
 
     USER {
         int id PK
@@ -157,12 +162,13 @@ erDiagram
     }
     STUDENT {
         int user_id PK "also FK to USER.id"
-        varchar level
+        enum level "1 to 6, default 1"
         varchar school
     }
     COURSE {
         int id PK
         varchar code UK
+        enum level "1 to 6, default 1"
         varchar title
         text description
         boolean is_active "false = deactivated"
@@ -188,6 +194,12 @@ erDiagram
         varchar file_path
         datetime uploaded_at
     }
+    COURSE_ANNOUNCEMENT {
+        int id PK
+        int course_id FK
+        varchar title
+        text body
+    }
 ```
 
 ---
@@ -205,4 +217,11 @@ erDiagram
 3. **Password column.** `varchar(255)`, never `varchar(50)` — a bcrypt hash is 60
    characters and would be silently truncated.
 
-4. **Uniqueness.** On `email` (and `phone` if wanted). Not on password.
+4. **Uniqueness.** On `email`. Not on password. (`phone` was dropped from `USER`.)
+
+5. **Course level.** `COURSE.level` and `STUDENT.level` share the same 1–6 range.
+   Decide whether students may only browse/enrol in courses at their own level.
+
+6. **Announcements.** Who posts them (doctor only, or admin too), and whether
+   students need an approved enrolment to read them. The diagrams assume doctor
+   posts, approved students read.

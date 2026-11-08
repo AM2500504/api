@@ -45,7 +45,13 @@ CREATE TABLE course (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
+ CREATE TABLE course_announcments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(150) NOT NULL,
+    body TEXT,
+    course_id INT NOT NULL,
+    FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
+ );
 CREATE TABLE course_doctor (
     id        INT AUTO_INCREMENT PRIMARY KEY,
     course_id INT NOT NULL,
