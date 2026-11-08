@@ -143,7 +143,6 @@ erDiagram
         int id PK
         varchar name
         varchar email UK
-        varchar phone UK
         varchar password_hash "60+ chars, bcrypt"
         datetime created_at
     }
