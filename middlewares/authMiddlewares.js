@@ -13,7 +13,7 @@ const verifyToken = (req, res, next) => {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         req.user = {
             id: decoded.id,
-            role: decoded.role
+            roles: decoded.roles || []
         }
 
         next();
@@ -26,19 +26,23 @@ const verifyToken = (req, res, next) => {
 
 }
 
-const verifyAdmin = (req, res, next) =>{
-    verifyToken(req, res, ()=>{
-        if (req.user.role != 'admin'){
+// Allow the request if the user has at least one of the given roles
+const verifyRole = (...roles) => (req, res, next) => {
+    verifyToken(req, res, () => {
+        if (!roles.some((role) => req.user.roles.includes(role))){
             return res.status(403).json({
-                message: "Access denied: admin only"
+                message: "Access denied"
             });
         }
-    });
 
-    next();
+        next();
+    });
 }
+
+const verifyAdmin = verifyRole('admin');
 
 module.exports = {
     verifyToken,
+    verifyRole,
     verifyAdmin
 }
