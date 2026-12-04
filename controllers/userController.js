@@ -178,37 +178,10 @@ const deleteUserById = async (req, res) => {
     }
 };
 
-const getEmployeesAndManagers = async (req, res) => {
-    try {
-        const query = `SELECT
-            e.ID,
-            e.USERNAME AS Employee,
-            m.USERNAME AS Manager
-
-            FROM USERS AS e
-
-            LEFT JOIN USERS AS m
-                ON e.MANAGER_ID = m.ID;
-        `;
-        const [users] = await db.query(query);
-
-        return res.status(200).json({
-            status: "success",
-            results: users.length,
-            data: users
-        });
-    } catch (error) {
-        return res.status(500).json({
-            message: "Database error",
-        });
-    }
-}
-
 module.exports = {
     retrieveAllUsers,
     createUser,
     retrieveUserById,
     updateUserById,
-    deleteUserById,
-    getEmployeesAndManagers
+    deleteUserById
 };
