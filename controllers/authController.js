@@ -1,4 +1,3 @@
-const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const { db } = require('../db');
 const dotenv = require('dotenv');
@@ -12,11 +11,23 @@ const signToken = require('../utils/signToken')
 
 dotenv.config();
 
+// Get the role names of a user
+const getUserRoles = async (userId) => {
+    const query = `
+        SELECT r.role_name
+        FROM user_role AS ur
+        INNER JOIN role AS r ON ur.role_id = r.id
+        WHERE ur.user_id = ?
+    `;
+    const [rows] = await db.query(query, [userId]);
+    return rows.map((row) => row.role_name);
+};
+
 const registerUser = async (req, res) => {
-    const { username, email, password } = req.body;
+    const { name, email, password, level, school } = req.body || {};
 
     // 1. Clean input
-    const cleanUsername = sanitizeInput(username);
+    const cleanName = typeof name === 'string' ? name.trim() : '';
     const cleanEmail = sanitizeInput(email);
 
     // Do NOT trim or lowercase passwords
@@ -25,11 +36,11 @@ const registerUser = async (req, res) => {
     // 2. Check required fields
     const requiredError = validateRequired(
         {
-            username: cleanUsername,
+            name: cleanName,
             email: cleanEmail,
             password: cleanPassword
         },
-        ['username', 'email', 'password']
+        ['name', 'email', 'password']
     );
 
     if (requiredError) {
@@ -57,24 +68,36 @@ const registerUser = async (req, res) => {
     }
 
     // 5. Hash password using bcrypt
+    const hashedPassword = await bcrypt.hash(cleanPassword, 12);
+
+    // 6. Insert user + student role + student row together
+    const connection = await db.getConnection();
+
     try {
-        const hashedPassword = await bcrypt.hash(cleanPassword, 12);
+        await connection.beginTransaction();
 
-        // 6. Parameterized query
-        const query = `
-            INSERT INTO USERS (USERNAME, EMAIL, PASSWORD, ROLE)
-            VALUES (?, ?, ?, ?)
-        `;
+        const [result] = await connection.query(
+            'INSERT INTO `user` (name, email, password_hash) VALUES (?, ?, ?)',
+            [cleanName, cleanEmail, hashedPassword]
+        );
+        const userId = result.insertId;
 
-        const [result] = await db.query(query, [
-            cleanUsername,
-            cleanEmail,
-            hashedPassword,
-            'user'
-        ]);
+        await connection.query(
+            `INSERT INTO user_role (user_id, role_id)
+             SELECT ?, id FROM role WHERE role_name = 'student'`,
+            [userId]
+        );
+
+        await connection.query(
+            'INSERT INTO student (user_id, level, school) VALUES (?, ?, ?)',
+            [userId, level ? String(level) : '1', school || null]
+        );
+
+        await connection.commit();
 
         // create token
-        const token = signToken(result.insertId, 'user');
+        const roles = ['student'];
+        const token = signToken(userId, roles);
 
         // set token in cookie
         res.cookie('jwt', token, {
@@ -86,10 +109,17 @@ const registerUser = async (req, res) => {
 
         return res.status(201).json({
             message: 'User registered successfully',
-            token: token
+            user: {
+                id: userId,
+                name: cleanName,
+                email: cleanEmail,
+                roles
+            }
         });
 
     } catch (error) {
+        await connection.rollback();
+
         if (error.code === 'ER_DUP_ENTRY') {
             return res.status(409).json({
                 message: 'Email already exists'
@@ -99,11 +129,13 @@ const registerUser = async (req, res) => {
         return res.status(500).json({
             message: 'Registration error'
         });
+    } finally {
+        connection.release();
     }
 };
 
 const loginUser = async (req, res) => {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
     const cleanEmail = sanitizeInput(email);
 
@@ -115,7 +147,7 @@ const loginUser = async (req, res) => {
 
     // Parameterized query prevents SQL injection
     const query = `
-        SELECT * FROM USERS WHERE EMAIL = ?
+        SELECT id, name, email, password_hash FROM \`user\` WHERE email = ?
     `;
 
     try {
@@ -134,7 +166,7 @@ const loginUser = async (req, res) => {
         // Compare entered password with stored hash
         const isMatch = await bcrypt.compare(
             password,
-            user.PASSWORD
+            user.password_hash
         );
 
         if (!isMatch) {
@@ -143,30 +175,62 @@ const loginUser = async (req, res) => {
             });
         }
 
+        const roles = await getUserRoles(user.id);
+
         // create token
-        const token = signToken(user.ID, user.ROLE);
+        const token = signToken(user.id, roles);
 
         // Set token in cookie
         res.cookie('jwt', token, {
             httpOnly: true,
             secure: false, // Set to true in production
-            sameSite: 'lax', 
+            sameSite: 'lax',
             maxAge: 60 * 60 * 1000 // 1 hour
         });
 
         return res.status(200).json({
             message: 'User logged in successfully',
             user: {
-                id: user.ID,
-                username: user.USERNAME,
-                email: user.EMAIL,
-                role: user.ROLE
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                roles
             }
         });
 
     } catch (error) {
         return res.status(500).json({
             message: 'Login error'
+        });
+    }
+};
+
+// Get the logged in user
+const getMe = async (req, res) => {
+    try {
+        const query = `
+            SELECT u.id, u.name, u.email, u.created_at, s.level, s.school
+            FROM \`user\` AS u
+            LEFT JOIN student AS s ON s.user_id = u.id
+            WHERE u.id = ?
+        `;
+        const [users] = await db.query(query, [req.user.id]);
+
+        if (users.length === 0) {
+            return res.status(404).json({
+                message: 'User not found'
+            });
+        }
+
+        const roles = await getUserRoles(req.user.id);
+
+        return res.status(200).json({
+            data: { ...users[0], roles }
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: 'Database error'
         });
     }
 };
@@ -186,5 +250,7 @@ const logoutUser = (req, res) => {
 module.exports = {
     registerUser,
     loginUser,
-    logoutUser
+    getMe,
+    logoutUser,
+    getUserRoles
 };

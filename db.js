@@ -11,37 +11,97 @@ const db = mysql.createPool({
 }); // configs
 
 // Create User Table
-const createUserTable = `CREATE TABLE IF NOT EXISTS USERS (
-        ID INT AUTO_INCREMENT PRIMARY KEY,
-        USERNAME VARCHAR(255) NOT NULL,
-        EMAIL VARCHAR(255) UNIQUE NOT NULL,
-        PASSWORD VARCHAR(255) NOT NULL,
-        ROLE ENUM('admin', 'user') NOT NULL DEFAULT 'user',
-        MANAGER_ID INT NULL,
-        FOREIGN KEY (MANAGER_ID) REFERENCES USERS(ID)
-    );
-`;
-
-const createTripTable = `CREATE TABLE IF NOT EXISTS TRIPS (
-        ID INT AUTO_INCREMENT PRIMARY KEY,
-        DESTINATION VARCHAR(150) NOT NULL,
-        COUNTRY VARCHAR(150) NOT NULL,
-        COST DECIMAL(10,2) NOT NULL
+const createUserTable = `CREATE TABLE IF NOT EXISTS \`user\` (
+        id            INT AUTO_INCREMENT PRIMARY KEY,
+        name          VARCHAR(100) NOT NULL,
+        email         VARCHAR(255) NOT NULL UNIQUE,
+        password_hash VARCHAR(255) NOT NULL,
+        created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`;
 
-const createReviewTable = `CREATE TABLE IF NOT EXISTS REVIEWS (
-        ID INT AUTO_INCREMENT PRIMARY KEY,
-        USER_ID INT NOT NULL,
-        TRIP_ID INT NOT NULL,
-        RATING INT NOT NULL CHECK (RATING BETWEEN 1 AND 5),
-        FOREIGN KEY (USER_ID) REFERENCES USERS(ID),
-        FOREIGN KEY (TRIP_ID) REFERENCES TRIPS(ID),
-        UNIQUE (USER_ID, TRIP_ID)
+const createRoleTable = `CREATE TABLE IF NOT EXISTS role (
+        id        INT AUTO_INCREMENT PRIMARY KEY,
+        role_name VARCHAR(20) NOT NULL UNIQUE
 )`;
+
+const createUserRoleTable = `CREATE TABLE IF NOT EXISTS user_role (
+        id      INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        role_id INT NOT NULL,
+        UNIQUE (user_id, role_id),
+        FOREIGN KEY (user_id) REFERENCES \`user\` (id) ON DELETE CASCADE,
+        FOREIGN KEY (role_id) REFERENCES role (id) ON DELETE CASCADE
+)`;
+
+const createStudentTable = `CREATE TABLE IF NOT EXISTS student (
+        user_id INT PRIMARY KEY,
+        level   ENUM('1', '2', '3', '4', '5', '6') NOT NULL DEFAULT '1',
+        school  VARCHAR(50),
+        FOREIGN KEY (user_id) REFERENCES \`user\` (id) ON DELETE CASCADE
+)`;
+
+const createCourseTable = `CREATE TABLE IF NOT EXISTS course (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        code        VARCHAR(20)  NOT NULL UNIQUE,
+        level       ENUM('1', '2', '3', '4', '5', '6') NOT NULL DEFAULT '1',
+        title       VARCHAR(150) NOT NULL,
+        description TEXT,
+        is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
+        created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`;
+
+const createCourseAnnouncementTable = `CREATE TABLE IF NOT EXISTS course_announcments (
+        id        INT AUTO_INCREMENT PRIMARY KEY,
+        title     VARCHAR(150) NOT NULL,
+        body      TEXT,
+        course_id INT NOT NULL,
+        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
+)`;
+
+const createCourseDoctorTable = `CREATE TABLE IF NOT EXISTS course_doctor (
+        id        INT AUTO_INCREMENT PRIMARY KEY,
+        course_id INT NOT NULL,
+        user_id   INT NOT NULL,
+        UNIQUE (course_id, user_id),
+        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES \`user\` (id) ON DELETE CASCADE
+)`;
+
+const createEnrollmentTable = `CREATE TABLE IF NOT EXISTS enrollment (
+        id              INT AUTO_INCREMENT PRIMARY KEY,
+        student_user_id INT NOT NULL,
+        course_id       INT NOT NULL,
+        status          ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+        requested_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        decided_at      TIMESTAMP NULL,
+        UNIQUE (student_user_id, course_id),
+        FOREIGN KEY (student_user_id) REFERENCES \`user\` (id) ON DELETE CASCADE,
+        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
+)`;
+
+const createMaterialTable = `CREATE TABLE IF NOT EXISTS material (
+        id          INT AUTO_INCREMENT PRIMARY KEY,
+        course_id   INT          NOT NULL,
+        title       VARCHAR(150) NOT NULL,
+        file_path   VARCHAR(500) NOT NULL,
+        uploaded_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
+)`;
+
+// Default roles (IGNORE so it doesn't fail when they already exist)
+const insertRoles = `INSERT IGNORE INTO role (role_name)
+        VALUES ('admin'), ('doctor'), ('student')`;
 
 module.exports = {
     db,
     createUserTable,
-    createTripTable,
-    createReviewTable
+    createRoleTable,
+    createUserRoleTable,
+    createStudentTable,
+    createCourseTable,
+    createCourseAnnouncementTable,
+    createCourseDoctorTable,
+    createEnrollmentTable,
+    createMaterialTable,
+    insertRoles
 }
