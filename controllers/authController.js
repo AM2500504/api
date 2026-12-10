@@ -8,6 +8,7 @@ const {
     validatePassword
 } = require('../utils/validators');
 const signToken = require('../utils/signToken')
+const { getFingerprint, isTokenBindingEnabled } = require('../utils/fingerprint');
 
 dotenv.config();
 
@@ -67,6 +68,12 @@ const registerUser = async (req, res) => {
         });
     }
 
+    // fp is a hash of who is asking (browser + ip + website), it gets saved inside the token
+    const fp = getFingerprint(req);
+    if (isTokenBindingEnabled() && !fp) {
+        return res.status(403).json({ message: 'Login not allowed from this origin' });
+    }
+
     // 5. Hash password using bcrypt
     const hashedPassword = await bcrypt.hash(cleanPassword, 12);
 
@@ -97,7 +104,7 @@ const registerUser = async (req, res) => {
 
         // create token
         const roles = ['student'];
-        const token = signToken(userId, roles);
+        const token = signToken(userId, roles, fp);
 
         // set token in cookie
         res.cookie('jwt', token, {
@@ -145,6 +152,12 @@ const loginUser = async (req, res) => {
         });
     }
 
+    // fp is a hash of who is asking (browser + ip + website), it gets saved inside the token
+    const fp = getFingerprint(req);
+    if (isTokenBindingEnabled() && !fp) {
+        return res.status(403).json({ message: 'Login not allowed from this origin' });
+    }
+
     // Parameterized query prevents SQL injection
     const query = `
         SELECT id, name, email, password_hash FROM \`user\` WHERE email = ?
@@ -178,7 +191,7 @@ const loginUser = async (req, res) => {
         const roles = await getUserRoles(user.id);
 
         // create token
-        const token = signToken(user.id, roles);
+        const token = signToken(user.id, roles, fp);
 
         // Set token in cookie
         res.cookie('jwt', token, {
