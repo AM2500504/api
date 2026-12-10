@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { getFingerprint, fingerprintMatches, isTokenBindingEnabled } = require('../utils/fingerprint');
 
 const verifyToken = (req, res, next) => {
     const token = req.cookies.jwt;
@@ -11,6 +12,15 @@ const verifyToken = (req, res, next) => {
 
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+        // a stolen token fails here, because the thief's browser gives a different fingerprint
+        if (isTokenBindingEnabled() && !fingerprintMatches(getFingerprint(req), decoded.fp)){
+            res.clearCookie('jwt', { httpOnly: true, secure: false, sameSite: 'lax' });
+            return res.status(401).json({
+                message: "Token not valid from this browser or origin"
+            });
+        }
+
         req.user = {
             id: decoded.id,
             roles: decoded.roles || []
