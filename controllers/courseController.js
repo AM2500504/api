@@ -300,12 +300,29 @@ const unassignDoctor = async (req, res) => {
     }
 };
 
-// The logged-in user's own courses (doctor: the courses they teach)
+// The logged-in user's own courses
+// (doctor: the courses they teach, student: the courses they requested + status)
 const retrieveMyCourses = async (req, res) => {
     // If a user is both, the doctor view wins
     if (!req.user.roles.includes('doctor')) {
-        // TODO: student branch (courses with their enrolment status), built with enrolment requests
-        return res.status(501).json({ message: 'Not implemented yet for students' });
+        try {
+            const [courses] = await db.query(
+                `SELECT c.id, c.code, c.level, c.title, c.description,
+                        e.id AS enrollment_id, e.status, e.requested_at, e.decided_at
+                 FROM enrollment AS e
+                 JOIN course AS c ON c.id = e.course_id
+                 WHERE e.student_user_id = ? AND c.is_active = TRUE
+                 ORDER BY c.code`,
+                [req.user.id]
+            );
+
+            return res.status(200).json({
+                results: courses.length,
+                data: courses
+            });
+        } catch (error) {
+            return res.status(500).json({ message: 'Database error' });
+        }
     }
 
     try {
