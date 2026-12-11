@@ -50,12 +50,16 @@ const createCourseTable = `CREATE TABLE IF NOT EXISTS course (
         created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`;
 
-const createCourseAnnouncementTable = `CREATE TABLE IF NOT EXISTS course_announcments (
-        id        INT AUTO_INCREMENT PRIMARY KEY,
-        title     VARCHAR(150) NOT NULL,
-        body      TEXT,
-        course_id INT NOT NULL,
-        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
+// author_id is kept as NULL if the doctor's account is deleted, so the post stays
+const createCourseAnnouncementTable = `CREATE TABLE IF NOT EXISTS course_announcement (
+        id         INT AUTO_INCREMENT PRIMARY KEY,
+        course_id  INT          NOT NULL,
+        author_id  INT          NULL,
+        title      VARCHAR(150) NOT NULL,
+        body       TEXT,
+        created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE,
+        FOREIGN KEY (author_id) REFERENCES \`user\` (id) ON DELETE SET NULL
 )`;
 
 const createCourseDoctorTable = `CREATE TABLE IF NOT EXISTS course_doctor (
@@ -79,13 +83,18 @@ const createEnrollmentTable = `CREATE TABLE IF NOT EXISTS enrollment (
         FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
 )`;
 
+// file_path is the random name the file was saved under inside uploads/
+// original_name is the name the doctor uploaded, used when downloading
 const createMaterialTable = `CREATE TABLE IF NOT EXISTS material (
-        id          INT AUTO_INCREMENT PRIMARY KEY,
-        course_id   INT          NOT NULL,
-        title       VARCHAR(150) NOT NULL,
-        file_path   VARCHAR(500) NOT NULL,
-        uploaded_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
+        id            INT AUTO_INCREMENT PRIMARY KEY,
+        course_id     INT          NOT NULL,
+        uploaded_by   INT          NULL,
+        title         VARCHAR(150) NOT NULL,
+        file_path     VARCHAR(500) NOT NULL,
+        original_name VARCHAR(255) NOT NULL,
+        uploaded_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE,
+        FOREIGN KEY (uploaded_by) REFERENCES \`user\` (id) ON DELETE SET NULL
 )`;
 
 // Default roles (IGNORE so it doesn't fail when they already exist)

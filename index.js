@@ -7,6 +7,10 @@ const { getAllowedOrigins } = require('./utils/fingerprint');
 const userRouter = require('./routes/userRoutes');
 const authRouter = require('./routes/authRoutes');
 const courseRouter = require('./routes/courseRoutes');
+const meRouter = require('./routes/meRoutes');
+const announcementRouter = require('./routes/announcementRoutes');
+const enrollmentRouter = require('./routes/enrollmentRoutes');
+const materialRouter = require('./routes/materialRoutes');
 
 // Create an instance of the Express application
 const app = express(); 
@@ -44,6 +48,10 @@ if (process.env.FEATURE_RATE_LIMIT === 'true') {
 app.use('/users', userRouter);
 app.use('/auth', authRouter);
 app.use('/courses', courseRouter);
+app.use('/me', meRouter);
+app.use('/announcements', announcementRouter);
+app.use('/enrollments', enrollmentRouter);
+app.use('/materials', materialRouter);
 
 module.exports = {
   app,

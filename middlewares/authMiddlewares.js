@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { getFingerprint, fingerprintMatches, isTokenBindingEnabled } = require('../utils/fingerprint');
+const { db } = require('../db');
+const { isCourseDoctor } = require('../utils/courseAccess');
 
 const verifyToken = (req, res, next) => {
     const token = req.cookies.jwt;
@@ -51,8 +53,41 @@ const verifyRole = (...roles) => (req, res, next) => {
 
 const verifyAdmin = verifyRole('admin');
 
+// Allow the request only if the user is a doctor assigned to :courseId
+// and the course is active
+const verifyCourseDoctor = (req, res, next) => {
+    verifyRole('doctor')(req, res, async () => {
+        const { courseId } = req.params;
+
+        if (!(Number.isInteger(Number(courseId)) && Number(courseId) > 0)) {
+            return res.status(400).json({ message: 'Invalid course ID' });
+        }
+
+        try {
+            const [courses] = await db.query('SELECT is_active FROM course WHERE id = ?', [courseId]);
+
+            if (courses.length === 0) {
+                return res.status(404).json({ message: 'Course not found' });
+            }
+
+            if (!courses[0].is_active) {
+                return res.status(403).json({ message: 'Course is inactive' });
+            }
+
+            if (!(await isCourseDoctor(req.user.id, courseId))) {
+                return res.status(403).json({ message: 'You do not teach this course' });
+            }
+
+            next();
+        } catch (error) {
+            return res.status(500).json({ message: 'Database error' });
+        }
+    });
+}
+
 module.exports = {
     verifyToken,
     verifyRole,
-    verifyAdmin
+    verifyAdmin,
+    verifyCourseDoctor
 }
