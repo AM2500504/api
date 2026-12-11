@@ -143,6 +143,8 @@ erDiagram
     COURSE ||--o{ ENROLLMENT : receives
     COURSE ||--o{ MATERIAL : contains
     COURSE ||--o{ COURSE_ANNOUNCEMENT : publishes
+    USER ||--o{ COURSE_ANNOUNCEMENT : writes
+    USER ||--o{ MATERIAL : uploads
 
     USER {
         int id PK
@@ -190,15 +192,19 @@ erDiagram
     MATERIAL {
         int id PK
         int course_id FK
+        int uploaded_by FK "null if uploader deleted"
         varchar title
-        varchar file_path
+        varchar file_path "random stored name"
+        varchar original_name
         datetime uploaded_at
     }
     COURSE_ANNOUNCEMENT {
         int id PK
         int course_id FK
+        int author_id FK "null if author deleted"
         varchar title
         text body
+        datetime created_at
     }
 ```
 

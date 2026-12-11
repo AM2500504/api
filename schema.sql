@@ -1,5 +1,6 @@
 DROP TABLE IF EXISTS material;
 DROP TABLE IF EXISTS enrollment;
+DROP TABLE IF EXISTS course_announcement;
 DROP TABLE IF EXISTS course_doctor;
 DROP TABLE IF EXISTS course;
 DROP TABLE IF EXISTS student;
@@ -45,13 +46,16 @@ CREATE TABLE course (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
- CREATE TABLE course_announcments (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    title VARCHAR(150) NOT NULL,
-    body TEXT,
-    course_id INT NOT NULL,
-    FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
- );
+CREATE TABLE course_announcement (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    course_id  INT          NOT NULL,
+    author_id  INT          NULL,
+    title      VARCHAR(150) NOT NULL,
+    body       TEXT,
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE,
+    FOREIGN KEY (author_id) REFERENCES user (id) ON DELETE SET NULL
+);
 CREATE TABLE course_doctor (
     id        INT AUTO_INCREMENT PRIMARY KEY,
     course_id INT NOT NULL,
@@ -74,12 +78,15 @@ CREATE TABLE enrollment (
 );
 
 CREATE TABLE material (
-    id          INT AUTO_INCREMENT PRIMARY KEY,
-    course_id   INT          NOT NULL,
-    title       VARCHAR(150) NOT NULL,
-    file_path   VARCHAR(500) NOT NULL,
-    uploaded_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    course_id     INT          NOT NULL,
+    uploaded_by   INT          NULL,
+    title         VARCHAR(150) NOT NULL,
+    file_path     VARCHAR(500) NOT NULL,
+    original_name VARCHAR(255) NOT NULL,
+    uploaded_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE,
+    FOREIGN KEY (uploaded_by) REFERENCES user (id) ON DELETE SET NULL
 );
 
 INSERT INTO role (role_name) VALUES ('admin'), ('doctor'), ('student');

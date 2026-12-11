@@ -5,8 +5,6 @@ const {
     validateCourseCode
 } = require('../utils/validators');
 
-const courseFields = 'id, code, level, title, description, is_active, created_at';
-
 const isAdmin = (req) => req.user.roles.includes('admin');
 
 // A course id must be a positive whole number
@@ -60,7 +58,7 @@ const retrieveCourseById = async (req, res) => {
 
     try {
         const [courses] = await db.query(
-            `SELECT ${courseFields} FROM course WHERE id = ?`,
+            `SELECT id, code, level, title, description, is_active, created_at FROM course WHERE id = ?`,
             [courseId]
         );
 
@@ -215,7 +213,7 @@ const updateCourseById = async (req, res) => {
         }
 
         const [courses] = await db.query(
-            `SELECT ${courseFields} FROM course WHERE id = ?`,
+            `SELECT id, code, level, title, description, is_active, created_at FROM course WHERE id = ?`,
             [courseId]
         );
 
@@ -228,9 +226,114 @@ const updateCourseById = async (req, res) => {
     }
 };
 
+// Assign a doctor to a course (admin)
+const assignDoctor = async (req, res) => {
+    const { courseId } = req.params;
+    const { user_id } = req.body || {};
+
+    if (!isValidId(courseId)) {
+        return res.status(400).json({ message: 'Invalid course ID' });
+    }
+
+    if (!isValidId(user_id)) {
+        return res.status(400).json({ message: 'user_id must be a positive whole number' });
+    }
+
+    try {
+        // Inactive courses are allowed, the admin may be setting it up first
+        const [courses] = await db.query('SELECT id FROM course WHERE id = ?', [courseId]);
+        if (courses.length === 0) {
+            return res.status(404).json({ message: 'Course not found' });
+        }
+
+        // The user must have the doctor role (this also covers a user that doesn't exist)
+        const [doctors] = await db.query(
+            `SELECT ur.user_id
+             FROM user_role AS ur
+             JOIN role AS r ON r.id = ur.role_id
+             WHERE ur.user_id = ? AND r.role_name = 'doctor'`,
+            [user_id]
+        );
+        if (doctors.length === 0) {
+            return res.status(400).json({ message: 'User is not a doctor' });
+        }
+
+        await db.query(
+            'INSERT INTO course_doctor (course_id, user_id) VALUES (?, ?)',
+            [courseId, user_id]
+        );
+
+        return res.status(201).json({
+            message: 'Doctor assigned successfully',
+            data: { course_id: Number(courseId), user_id: Number(user_id) }
+        });
+    } catch (error) {
+        if (error.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ message: 'Doctor already assigned to this course' });
+        }
+
+        return res.status(500).json({ message: 'Database error' });
+    }
+};
+
+// Remove a doctor from a course (admin)
+const unassignDoctor = async (req, res) => {
+    const { courseId, userId } = req.params;
+
+    if (!isValidId(courseId) || !isValidId(userId)) {
+        return res.status(400).json({ message: 'Invalid course or user ID' });
+    }
+
+    try {
+        const [result] = await db.query(
+            'DELETE FROM course_doctor WHERE course_id = ? AND user_id = ?',
+            [courseId, userId]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ message: 'Assignment not found' });
+        }
+
+        return res.status(204).send();
+    } catch (error) {
+        return res.status(500).json({ message: 'Database error' });
+    }
+};
+
+// The logged-in user's own courses (doctor: the courses they teach)
+const retrieveMyCourses = async (req, res) => {
+    // If a user is both, the doctor view wins
+    if (!req.user.roles.includes('doctor')) {
+        // TODO: student branch (courses with their enrolment status), built with enrolment requests
+        return res.status(501).json({ message: 'Not implemented yet for students' });
+    }
+
+    try {
+        // Only active courses, a deactivated course is hidden from its doctors too
+        const [courses] = await db.query(
+            `SELECT c.id, c.code, c.level, c.title, c.description, c.is_active, c.created_at
+             FROM course_doctor AS cd
+             JOIN course AS c ON c.id = cd.course_id
+             WHERE cd.user_id = ? AND c.is_active = TRUE
+             ORDER BY c.code`,
+            [req.user.id]
+        );
+
+        return res.status(200).json({
+            results: courses.length,
+            data: courses
+        });
+    } catch (error) {
+        return res.status(500).json({ message: 'Database error' });
+    }
+};
+
 module.exports = {
+    retrieveMyCourses,
     retrieveAllCourses,
     retrieveCourseById,
     createCourse,
-    updateCourseById
+    updateCourseById,
+    assignDoctor,
+    unassignDoctor
 };

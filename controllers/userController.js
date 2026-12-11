@@ -9,9 +9,6 @@ const { getUserRoles } = require('./authController');
 
 const ROLES = ['admin', 'doctor', 'student'];
 
-// Never select password_hash here
-const userFields = 'u.id, u.name, u.email, u.created_at';
-
 // Retrieve all users (optional ?role=student|doctor|admin)
 const retrieveAllUsers = async (req, res) => {
     const { role } = req.query;
@@ -24,7 +21,7 @@ const retrieveAllUsers = async (req, res) => {
 
     try {
         let query = `
-            SELECT ${userFields}, GROUP_CONCAT(r.role_name) AS roles
+            SELECT u.id, u.name, u.email, u.created_at, GROUP_CONCAT(r.role_name) AS roles
             FROM \`user\` AS u
             LEFT JOIN user_role AS ur ON ur.user_id = u.id
             LEFT JOIN role AS r ON r.id = ur.role_id
@@ -160,7 +157,7 @@ const retrieveUserById = async (req, res) => {
     }
 
     const query = `
-        SELECT ${userFields}, s.level, s.school
+        SELECT u.id, u.name, u.email, u.created_at, s.level, s.school
         FROM \`user\` AS u
         LEFT JOIN student AS s ON s.user_id = u.id
         WHERE u.id = ?
@@ -250,7 +247,7 @@ const updateUserById = async (req, res) => {
         }
 
         const [updatedUser] = await db.query(
-            `SELECT ${userFields} FROM \`user\` AS u WHERE u.id = ?`,
+            `SELECT u.id, u.name, u.email, u.created_at FROM \`user\` AS u WHERE u.id = ?`,
             [id]
         );
 

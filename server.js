@@ -33,7 +33,7 @@ async function startServer() {
     console.log('Course table created or already exists.');
 
     await db.query(createCourseAnnouncementTable);
-    console.log('Course_announcments table created or already exists.');
+    console.log('Course_announcement table created or already exists.');
 
     await db.query(createCourseDoctorTable);
     console.log('Course_doctor table created or already exists.');
