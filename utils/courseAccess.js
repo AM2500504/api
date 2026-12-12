@@ -9,8 +9,8 @@ const isCourseDoctor = async (userId, courseId) => {
     return rows.length > 0;
 };
 
-// true if the user can see the course content (announcements, materials):
-// admins, doctors of the course, and students with an approved enrolment
+// true if the user can see the course announcements and materials
+// That is admins, doctors of the course and students with an approved enrolment
 const canViewCourse = async (user, courseId) => {
     if (user.roles.includes('admin')) return true;
 
@@ -18,12 +18,17 @@ const canViewCourse = async (user, courseId) => {
         return true;
     }
 
-    const [rows] = await db.query(
-        `SELECT id FROM enrollment
-         WHERE student_user_id = ? AND course_id = ? AND status = 'approved'`,
-        [user.id, courseId]
-    );
-    return rows.length > 0;
+    if (user.roles.includes('student')) {
+        const [rows] = await db.query(
+            `SELECT id FROM enrollment
+             WHERE student_user_id = ? AND course_id = ? AND status = 'approved'`,
+            [user.id, courseId]
+        );
+        return rows.length > 0;
+    }
+
+    // Any other role can't see course content
+    return false;
 };
 
 module.exports = {
