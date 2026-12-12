@@ -300,32 +300,53 @@ const unassignDoctor = async (req, res) => {
     }
 };
 
-// The logged-in user's own courses (doctor: the courses they teach)
+// Courses of the logged-in user
+// Doctors get the courses they teach and students get the courses they asked to join
 const retrieveMyCourses = async (req, res) => {
-    // If a user is both, the doctor view wins
-    if (!req.user.roles.includes('doctor')) {
-        // TODO: student branch (courses with their enrolment status), built with enrolment requests
-        return res.status(501).json({ message: 'Not implemented yet for students' });
+    if (req.user.roles.includes('student')) {
+        try {
+            const [courses] = await db.query(
+                `SELECT c.id, c.code, c.level, c.title, c.description,
+                        e.id AS enrollment_id, e.status, e.requested_at, e.decided_at
+                 FROM enrollment AS e
+                 JOIN course AS c ON c.id = e.course_id
+                 WHERE e.student_user_id = ? AND c.is_active = TRUE
+                 ORDER BY c.code`,
+                [req.user.id]
+            );
+
+            return res.status(200).json({
+                results: courses.length,
+                data: courses
+            });
+        } catch (error) {
+            return res.status(500).json({ message: 'Database error' });
+        }
     }
 
-    try {
-        // Only active courses, a deactivated course is hidden from its doctors too
-        const [courses] = await db.query(
-            `SELECT c.id, c.code, c.level, c.title, c.description, c.is_active, c.created_at
-             FROM course_doctor AS cd
-             JOIN course AS c ON c.id = cd.course_id
-             WHERE cd.user_id = ? AND c.is_active = TRUE
-             ORDER BY c.code`,
-            [req.user.id]
-        );
+    if (req.user.roles.includes('doctor')) {
+        try {
+            // Deactivated courses are hidden from their doctors too
+            const [courses] = await db.query(
+                `SELECT c.id, c.code, c.level, c.title, c.description, c.is_active, c.created_at
+                 FROM course_doctor AS cd
+                 JOIN course AS c ON c.id = cd.course_id
+                 WHERE cd.user_id = ? AND c.is_active = TRUE
+                 ORDER BY c.code`,
+                [req.user.id]
+            );
 
-        return res.status(200).json({
-            results: courses.length,
-            data: courses
-        });
-    } catch (error) {
-        return res.status(500).json({ message: 'Database error' });
+            return res.status(200).json({
+                results: courses.length,
+                data: courses
+            });
+        } catch (error) {
+            return res.status(500).json({ message: 'Database error' });
+        }
     }
+
+    // Admins and any other role have no courses of their own
+    return res.status(403).json({ message: 'Only students and doctors have their own courses' });
 };
 
 module.exports = {

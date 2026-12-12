@@ -5,7 +5,7 @@ const { verifyRole } = require('../middlewares/authMiddlewares');
 
 const meRouter = express.Router();
 
-// Courses the logged-in doctor teaches (students come later)
+// Courses of the logged-in doctor or student
 meRouter.get('/courses', verifyRole('doctor', 'student'), retrieveMyCourses);
 
 module.exports = meRouter;
