@@ -153,3 +153,7 @@ vite.config.ts.timestamp-*
 
 # Uploaded course materials
 uploads/
+
+#postman
+.postman/
+postman/

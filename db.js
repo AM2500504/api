@@ -2,13 +2,28 @@ const mysql = require("mysql2/promise");
 const dotenv = require("dotenv");
 dotenv.config();
 
+// configs
+// Hosted databases need tls local mysql doesn't
+const getSslOptions = () => {
+    if (process.env.DB_CA_CERT) {
+        return { ca: process.env.DB_CA_CERT.replace(/\\n/g, '\n') };
+    }
+    if (process.env.DB_SSL === 'true') {
+        return { rejectUnauthorized: false };
+    }
+    return undefined;
+};
+
 const db = mysql.createPool({
-    host: "localhost",
-    port: 3306,
+    host: process.env.DB_HOST || 'localhost',
+    port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME
-}); // configs
+    database: process.env.DB_NAME,
+    ssl: getSslOptions(),
+    waitForConnections: true,
+    connectionLimit: 5
+}); 
 
 // Create User Table
 const createUserTable = `CREATE TABLE IF NOT EXISTS \`user\` (
@@ -83,7 +98,7 @@ const createEnrollmentTable = `CREATE TABLE IF NOT EXISTS enrollment (
         FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE
 )`;
 
-// file_path is the random name the file was saved under inside uploads/
+// file_path is a random name for the file, the bytes are in material_file
 // original_name is the name the doctor uploaded, used when downloading
 const createMaterialTable = `CREATE TABLE IF NOT EXISTS material (
         id            INT AUTO_INCREMENT PRIMARY KEY,
@@ -95,6 +110,14 @@ const createMaterialTable = `CREATE TABLE IF NOT EXISTS material (
         uploaded_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE,
         FOREIGN KEY (uploaded_by) REFERENCES \`user\` (id) ON DELETE SET NULL
+)`;
+
+// The file itself is kept in the database so every instance can reach it
+// MEDIUMBLOB holds up to 16 MB and uploads are limited to 10 MB
+const createMaterialFileTable = `CREATE TABLE IF NOT EXISTS material_file (
+        material_id INT PRIMARY KEY,
+        data        MEDIUMBLOB NOT NULL,
+        FOREIGN KEY (material_id) REFERENCES material (id) ON DELETE CASCADE
 )`;
 
 // Default roles (IGNORE so it doesn't fail when they already exist)
@@ -112,5 +135,6 @@ module.exports = {
     createCourseDoctorTable,
     createEnrollmentTable,
     createMaterialTable,
+    createMaterialFileTable,
     insertRoles
 }

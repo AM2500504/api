@@ -10,6 +10,7 @@ const {
   createCourseDoctorTable,
   createEnrollmentTable,
   createMaterialTable,
+  createMaterialFileTable,
   insertRoles } = require('./db.js');
 const dotenv = require('dotenv');
 dotenv.config();
@@ -44,11 +45,17 @@ async function startServer() {
     await db.query(createMaterialTable);
     console.log('Material table created or already exists.');
 
+    await db.query(createMaterialFileTable);
+    console.log('Material_file table created or already exists.');
+
     await db.query(insertRoles);
     console.log('Roles inserted or already exist.');
 
-    app.listen(process.env.PORT, process.env.HOSTNAME, () => {
-      console.log(`Server is running at http://${process.env.HOSTNAME}:${process.env.PORT}`);
+    const port = process.env.PORT || 3000;
+    const host = process.env.HOSTNAME || '0.0.0.0';
+
+    app.listen(port, host, () => {
+      console.log(`Server is running at http://${host}:${port}`);
     });
   } catch (error) {
     console.error('Error initializing the database:', error);

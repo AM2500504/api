@@ -7,7 +7,7 @@ const isTokenBindingEnabled = () => process.env.FEATURE_TOKEN_BINDING === 'true'
 
 // websites allowed to call the api, e.g. "http://a.com,http://b.com" becomes a list
 const getAllowedOrigins = () => {
-    return (process.env.ALLOWED_ORIGINS || 'http://127.0.0.1:5500')
+    return (process.env.ALLOWED_ORIGINS || '')
         .split(',')
         .map((origin) => origin.trim())
         .filter(Boolean);

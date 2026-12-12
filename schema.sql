@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS material_file;
 DROP TABLE IF EXISTS material;
 DROP TABLE IF EXISTS enrollment;
 DROP TABLE IF EXISTS course_announcement;
@@ -87,6 +88,12 @@ CREATE TABLE material (
     uploaded_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (course_id) REFERENCES course (id) ON DELETE CASCADE,
     FOREIGN KEY (uploaded_by) REFERENCES user (id) ON DELETE SET NULL
+);
+
+CREATE TABLE material_file (
+    material_id INT PRIMARY KEY,
+    data        MEDIUMBLOB NOT NULL,
+    FOREIGN KEY (material_id) REFERENCES material (id) ON DELETE CASCADE
 );
 
 INSERT INTO role (role_name) VALUES ('admin'), ('doctor'), ('student');

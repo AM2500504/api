@@ -1,23 +1,13 @@
 const path = require('path');
-const fs = require('fs/promises');
 const crypto = require('crypto');
 const { db } = require('../db');
 const { isCourseDoctor, canViewCourse } = require('../utils/courseAccess');
-const { UPLOAD_DIR, ALLOWED_EXTENSIONS } = require('../middlewares/uploadMiddleware');
+const { ALLOWED_EXTENSIONS } = require('../middlewares/uploadMiddleware');
 
 const isAdmin = (req) => req.user.roles.includes('admin');
 
 // An id must be a positive whole number
 const isValidId = (value) => Number.isInteger(Number(value)) && Number(value) > 0;
-
-// Delete a stored file, it's fine if it's already gone
-const removeFile = async (fileName) => {
-    try {
-        await fs.unlink(path.join(UPLOAD_DIR, fileName));
-    } catch (error) {
-        if (error.code !== 'ENOENT') console.error('Could not delete file:', error.message);
-    }
-};
 
 // Upload a material (course doctor, checked by verifyCourseDoctor before the upload)
 // POST /courses/:courseId/materials?title=Week 1&filename=lecture1.pdf
@@ -48,23 +38,28 @@ const addMaterial = async (req, res) => {
         return res.status(400).json({ message: 'file is required (send it as the request body)' });
     }
 
-    // We pick a random name, so a user can't choose where the file is saved
+    // file_path only holds a random name, it is never shown to users
     const storedName = crypto.randomBytes(16).toString('hex');
 
-    try {
-        await fs.mkdir(UPLOAD_DIR, { recursive: true });
-        await fs.writeFile(path.join(UPLOAD_DIR, storedName), req.body);
-    } catch (error) {
-        return res.status(500).json({ message: 'Could not save the file' });
-    }
+    // The material row and its file are saved together or not at all
+    let connection;
 
     try {
-        // Only the random stored name goes in file_path, never a full path
-        const [result] = await db.query(
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+
+        const [result] = await connection.query(
             `INSERT INTO material (course_id, uploaded_by, title, file_path, original_name)
              VALUES (?, ?, ?, ?, ?)`,
             [courseId, req.user.id, title, storedName, originalName]
         );
+
+        await connection.query(
+            'INSERT INTO material_file (material_id, data) VALUES (?, ?)',
+            [result.insertId, req.body]
+        );
+
+        await connection.commit();
 
         return res.status(201).json({
             message: 'Material uploaded successfully',
@@ -76,9 +71,11 @@ const addMaterial = async (req, res) => {
             }
         });
     } catch (error) {
-        // The file was saved but the row wasn't, so don't leave the file behind
-        await removeFile(storedName);
+        console.error('Could not save the file:', error.message);
+        if (connection) await connection.rollback();
         return res.status(500).json({ message: 'Database error' });
+    } finally {
+        if (connection) connection.release();
     }
 };
 
@@ -139,7 +136,7 @@ const downloadMaterial = async (req, res) => {
 
     try {
         const [rows] = await db.query(
-            'SELECT course_id, file_path, original_name FROM material WHERE id = ?',
+            'SELECT course_id, original_name FROM material WHERE id = ?',
             [id]
         );
 
@@ -149,20 +146,22 @@ const downloadMaterial = async (req, res) => {
 
         if (!(await checkCourseAccess(req, res, rows[0].course_id))) return;
 
-        // basename makes sure we only ever read from the uploads folder
-        const filePath = path.join(UPLOAD_DIR, path.basename(rows[0].file_path));
+        const [files] = await db.query('SELECT data FROM material_file WHERE material_id = ?', [id]);
 
-        res.download(filePath, rows[0].original_name, (error) => {
-            if (error && !res.headersSent) {
-                res.status(404).json({ message: 'File not found' });
-            }
-        });
+        if (files.length === 0) {
+            return res.status(404).json({ message: 'File not found' });
+        }
+
+        // sets the download name and the content type from the extension
+        res.attachment(rows[0].original_name);
+        return res.send(files[0].data);
     } catch (error) {
         return res.status(500).json({ message: 'Database error' });
     }
 };
 
 // Delete a material and its file (any doctor of that course)
+// the database deletes the material_file row along with the material
 const deleteMaterial = async (req, res) => {
     const { id } = req.params;
 
@@ -171,7 +170,7 @@ const deleteMaterial = async (req, res) => {
     }
 
     try {
-        const [rows] = await db.query('SELECT course_id, file_path FROM material WHERE id = ?', [id]);
+        const [rows] = await db.query('SELECT course_id FROM material WHERE id = ?', [id]);
 
         if (rows.length === 0) {
             return res.status(404).json({ message: 'Material not found' });
@@ -182,7 +181,6 @@ const deleteMaterial = async (req, res) => {
         }
 
         await db.query('DELETE FROM material WHERE id = ?', [id]);
-        await removeFile(path.basename(rows[0].file_path));
 
         return res.status(204).send();
     } catch (error) {

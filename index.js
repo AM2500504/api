@@ -1,8 +1,10 @@
+const os = require('os');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 const cors = require('cors');
 const { getAllowedOrigins } = require('./utils/fingerprint');
+const { db } = require('./db');
 
 const userRouter = require('./routes/userRoutes');
 const authRouter = require('./routes/authRoutes');
@@ -17,6 +19,18 @@ const app = express();
 
 // behind a hosting proxy, this makes req.ip the user's ip instead of the proxy's
 app.set('trust proxy', 1);
+
+// health check for the host, placed before the rate limiter so it is never blocked
+app.get('/health', async (req, res) => {
+  const instance = process.env.INSTANCE_NAME || os.hostname();
+
+  try {
+    await db.query({ sql: 'SELECT 1', timeout: 5000 });
+    return res.status(200).json({ status: 'ok', db: 'ok', instance, uptime: process.uptime() });
+  } catch (error) {
+    return res.status(503).json({ status: 'error', db: 'down', instance });
+  }
+});
 
 // Rate limiting middleware to prevent abuse
 const limiter = rateLimit({

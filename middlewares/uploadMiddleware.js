@@ -1,10 +1,7 @@
-const path = require('path');
 const express = require('express');
 
-// Files are kept outside any public folder and are only sent by the download route,
+// Files are saved in the database and are only sent by the download route,
 // so nobody can get a file without passing the enrolment check
-const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
-
 const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.pptx', '.xlsx', '.zip', '.png', '.jpg', '.jpeg', '.txt'];
 
 const MAX_SIZE_MB = 10;
@@ -27,7 +24,6 @@ const uploadMaterialFile = (req, res, next) => {
 };
 
 module.exports = {
-    UPLOAD_DIR,
     ALLOWED_EXTENSIONS,
     uploadMaterialFile
 };

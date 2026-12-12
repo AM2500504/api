@@ -8,6 +8,7 @@ const {
     validatePassword
 } = require('../utils/validators');
 const signToken = require('../utils/signToken')
+const getCookieOptions = require('../utils/cookieOptions');
 const { getFingerprint, isTokenBindingEnabled } = require('../utils/fingerprint');
 
 dotenv.config();
@@ -108,9 +109,7 @@ const registerUser = async (req, res) => {
 
         // set token in cookie
         res.cookie('jwt', token, {
-            httpOnly: true,
-            secure: false, // Set to true in production
-            sameSite: 'lax', // Adjust based on your needs
+            ...getCookieOptions(),
             maxAge: 60 * 60 * 1000 // 1 hour
         });
 
@@ -195,9 +194,7 @@ const loginUser = async (req, res) => {
 
         // Set token in cookie
         res.cookie('jwt', token, {
-            httpOnly: true,
-            secure: false, // Set to true in production
-            sameSite: 'lax',
+            ...getCookieOptions(),
             maxAge: 60 * 60 * 1000 // 1 hour
         });
 
@@ -249,11 +246,7 @@ const getMe = async (req, res) => {
 };
 
 const logoutUser = (req, res) => {
-    res.clearCookie('jwt', {
-        httpOnly: true,
-        secure: false, // Set to true in production
-        sameSite: 'lax'
-    });
+    res.clearCookie('jwt', getCookieOptions());
 
     return res.status(200).json({
         message: 'User logged out successfully'
